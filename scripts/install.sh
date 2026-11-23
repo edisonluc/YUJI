@@ -532,6 +532,21 @@ detect_lan_ip() {
   printf "%s" "${ip:-127.0.0.1}"
 }
 
+detect_public_ip() {
+  if ! command -v curl >/dev/null 2>&1; then
+    return
+  fi
+  local ip=""
+  # 优先阿里云 ECS 元数据（毫秒级、零外网依赖），其次轻量公网 IP 探测（最多 2 秒）
+  ip="$(curl -fsS -m 1 http://100.100.100.200/latest/meta-data/eipv4 2>/dev/null || true)"
+  if [[ ! "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    ip="$(curl -fsS -m 2 https://api.ipify.org 2>/dev/null || curl -fsS -m 2 http://ifconfig.me/ip 2>/dev/null || true)"
+  fi
+  if [[ "$ip" =~ ^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+    printf "%s" "$ip"
+  fi
+}
+
 detect_tailscale_ip() {
   if command -v tailscale >/dev/null 2>&1; then
     tailscale ip -4 2>/dev/null | head -n 1 || true
@@ -665,13 +680,17 @@ print_install_summary() {
   local mode="$2"
   local port="$3"
   local domain="$4"
-  local lan_ip ts_ip access_url
+  local lan_ip pub_ip ts_ip access_url
 
   lan_ip="$(detect_lan_ip)"
+  pub_ip=""
+  [[ "$DRY_RUN" != "1" ]] && pub_ip="$(detect_public_ip)"
   ts_ip="$(detect_tailscale_ip)"
 
   if [[ "$mode" == "caddy" && -n "$domain" ]]; then
     access_url="https://${domain}"
+  elif [[ -n "$pub_ip" && "$pub_ip" != "$lan_ip" ]]; then
+    access_url="http://${pub_ip}:${port}"
   else
     access_url="http://${lan_ip}:${port}"
   fi
@@ -682,6 +701,9 @@ print_install_summary() {
   printf "  部署目录：  %s\n" "$dir"
   printf "  访问地址：  %b%s%b\n" "$C_CYAN" "$access_url" "$C_RESET"
   if [[ "$mode" == "lan" ]]; then
+    if [[ -n "$pub_ip" && "$pub_ip" != "$lan_ip" ]]; then
+      printf "  内网访问：  http://%s:%s\n" "$lan_ip" "$port"
+    fi
     printf "  本机访问：  http://localhost:%s\n" "$port"
     if [[ -n "$ts_ip" ]]; then
       printf "  Tailscale： http://%s:%s\n" "$ts_ip" "$port"
