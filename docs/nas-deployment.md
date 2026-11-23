@@ -10,7 +10,18 @@
 | **纯局域网部署** | **¥0** | 仅回家连接 Wi-Fi 同步，外出在 iOS 本地查看缓存与使用本地违停提醒 |
 | **轻量云服务器 + Caddy 自动 HTTPS** | 约 ¥60–100 | 不希望在手机安装组网客户端，拥有独立域名直连 |
 
-## 通用前置准备
+## 一键部署脚本（Linux / NAS SSH 推荐）
+
+如果您的 Linux 云主机或 NAS 已开启 SSH，执行一条命令即可自动完成密钥生成、国内镜像源选择与双容器启动：
+
+```bash
+curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/install.sh' | bash
+```
+
+- 如需 `sudo` 权限操作 Docker，改为 `| sudo bash`。
+- 脚本内置「家用 NAS / Tailscale 端口模式」与「公网 Caddy 自动 HTTPS 模式」切换，支持后续一键 `--upgrade`（不覆盖主密钥）与 `--backup`。
+
+## 通用前置准备（手动编排方式）
 
 1. 生成主密钥与数据库密码（任选终端执行）：
    ```bash

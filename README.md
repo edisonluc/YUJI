@@ -12,9 +12,21 @@
 - **零侵入只读设计**：仅用于只读数据记录与个人数据分析，不包含任何远程控车或第三方图像采集能力。
 - **原生 iOS 客户端配合**：在车主网页版生成一次性配对二维码，iPhone 扫码即可通过个人访问令牌（PAT）与离线 Apple `App Attest` 安全连接您的私有实例。
 
-## 快速开始（3 分钟部署）
+## 快速开始
 
-### 1. 下载部署模板
+### 方式一：一键交互部署脚本（推荐，1 分钟完成）
+
+适用于 Linux 云主机与开启 SSH 的家用 NAS（飞牛 fnOS / 群晖 / 绿联 / 极空间 / 威联通），自动生成高强度数据库密码与 32 字节加密主密钥、支持国内阿里云 ACR / GHCR 切换及 Caddy 自动 HTTPS：
+
+```bash
+curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/install.sh' | bash
+```
+
+> 若当前用户无 Docker 权限，请改用 `| sudo bash`。再次运行同一命令可安全升级（严格保留 `.env` 中的加密主密钥与数据卷）或一键热备份数据库。
+
+### 方式二：手动 Docker Compose 部署
+
+#### 1. 下载部署模板
 
 ```bash
 git clone https://github.com/edisonluc/YUJIAN.git
@@ -49,6 +61,7 @@ docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d
 
 ## 目录索引
 
+- [scripts/install.sh](./scripts/install.sh) — 一键交互式部署、安全升级、热备份与卸载脚本
 - [deploy/docker-compose.yml](./deploy/docker-compose.yml) — 标准双容器编排（`yujian-server` + `postgres:16-alpine`）
 - [deploy/docker-compose.caddy.yml](./deploy/docker-compose.caddy.yml) — 公网自动 HTTPS 扩展编排
 - [deploy/.env.example](./deploy/.env.example) — 环境变量配置样例
