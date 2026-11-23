@@ -39,6 +39,7 @@ AMAP_WEB_KEY="${YUJIAN_AMAP_WEB_KEY:-}"
 TZ_VALUE="${TZ:-Asia/Shanghai}"
 NON_INTERACTIVE="${YUJIAN_NON_INTERACTIVE:-0}"
 DRY_RUN="${YUJIAN_DRY_RUN:-0}"
+NO_PULL="${YUJIAN_NO_PULL:-0}"
 PURGE_VOLUMES=0
 
 # 探测到的运行命令
@@ -106,6 +107,7 @@ print_usage() {
   --pg-image <IMAGE>        自定义 PostgreSQL 16 镜像地址（支持国内镜像加速前缀）
   --db-password <PASSWORD>  指定 PostgreSQL 密码（留空则自动生成强随机密码）
   --amap-key <KEY>          可选高德 Web 地图 Key（留空使用免 Key 开源底图）
+  --no-pull                 离线/预加载镜像模式（跳过 docker compose pull，直接使用本机已有镜像）
   --non-interactive         无交互模式（全部采用参数/环境变量/安全默认值）
   --dry-run                 演练模式（仅生成配置并校验，不拉取或启动容器）
 EOF
@@ -122,6 +124,7 @@ parse_args() {
       --purge-volumes)    PURGE_VOLUMES=1; shift ;;
       --non-interactive)  NON_INTERACTIVE=1; shift ;;
       --dry-run)          DRY_RUN=1; shift ;;
+      --no-pull)          NO_PULL=1; shift ;;
       --dir)              INSTALL_DIR="${2:?--dir 需要指定路径}"; shift 2 ;;
       --mode)             DEPLOY_MODE="${2:?--mode 需要指定 lan 或 caddy}"; shift 2 ;;
       --port)             PORT="${2:?--port 需要指定端口号}"; shift 2 ;;
@@ -353,6 +356,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-yujian}
       POSTGRES_USER: ${POSTGRES_USER:-yujian}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先在 .env 中设置强随机 POSTGRES_PASSWORD}
+      PGDATA: /var/lib/postgresql/data
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
       - yujian_pgdata:/var/lib/postgresql/data
@@ -538,7 +542,8 @@ wait_for_health() {
       return 0
     fi
     if [[ "$mode" == "lan" ]] && command -v curl >/dev/null 2>&1; then
-      if curl -fsS -m 2 "http://127.0.0.1:${port}/healthz" >/dev/null 2>&1; then
+      if curl -fsS -m 2 "http://127.0.0.1:${port}/health/ready" >/dev/null 2>&1 \
+        || curl -fsS -m 2 "http://127.0.0.1:${port}/health/live" >/dev/null 2>&1; then
         log_ok "yujian-server HTTP 健康检查通过！"
         return 0
       fi
@@ -565,6 +570,35 @@ run_compose() {
   fi
 
   (cd "$dir" && "${COMPOSE_CMD[@]}" "${file_args[@]}" "$@")
+}
+
+pull_or_use_local_images() {
+  local dir="$1"
+  local app_img pg_img
+  app_img="$(read_env_value "$dir/.env" "YUJIAN_IMAGE")"
+  pg_img="$(read_env_value "$dir/.env" "POSTGRES_IMAGE")"
+  app_img="${app_img:-$DEFAULT_GHCR_IMAGE}"
+  pg_img="${pg_img:-$DEFAULT_PG_IMAGE}"
+
+  if [[ "$NO_PULL" == "1" ]]; then
+    log_info "离线/本地镜像模式（--no-pull）：跳过远程拉取，直接使用本机镜像。"
+    return 0
+  fi
+
+  if [[ "$DRY_RUN" == "1" ]]; then
+    run_compose "$dir" pull
+    return 0
+  fi
+
+  if ! run_compose "$dir" pull; then
+    if "${DOCKER_PREFIX[@]}" image inspect "$app_img" >/dev/null 2>&1 \
+      && "${DOCKER_PREFIX[@]}" image inspect "$pg_img" >/dev/null 2>&1; then
+      log_warn "远程镜像拉取失败，检测到本机已预加载所需镜像（${app_img} / ${pg_img}），自动切换本地启动。"
+      return 0
+    fi
+    log_err "拉取镜像失败，且本机未缓存完整镜像。请检查网络、切换国内 ACR 镜像源，或预加载离线镜像后追加 --no-pull。"
+    exit 1
+  fi
 }
 
 print_install_summary() {
@@ -785,8 +819,8 @@ do_install() {
   fi
 
   # 8. 拉取镜像并启动
-  log_info "拉取容器镜像并启动服务..."
-  run_compose "$INSTALL_DIR" pull
+  log_info "准备容器镜像并启动服务..."
+  pull_or_use_local_images "$INSTALL_DIR"
   run_compose "$INSTALL_DIR" up -d
 
   if [[ "$DRY_RUN" != "1" ]]; then
@@ -816,7 +850,7 @@ do_upgrade() {
   write_compose_files "$INSTALL_DIR" "$mode"
   save_local_copy "$INSTALL_DIR"
 
-  run_compose "$INSTALL_DIR" pull
+  pull_or_use_local_images "$INSTALL_DIR"
   run_compose "$INSTALL_DIR" up -d --remove-orphans
 
   if [[ "$DRY_RUN" != "1" ]]; then
