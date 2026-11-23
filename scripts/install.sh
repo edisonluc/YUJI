@@ -20,6 +20,9 @@ SCRIPT_VERSION="1.0.0"
 DEFAULT_ACR_IMAGE="registry.cn-hangzhou.aliyuncs.com/edisonluc/yujian-server:latest"
 DEFAULT_GHCR_IMAGE="ghcr.io/edisonluc/yujian-server:latest"
 DEFAULT_PG_IMAGE="postgres:16-alpine"
+# 可选 HTTP 离线镜像包分发基址（由私有镜像站注入，例如 http://<IP>:<PORT>/yujian）
+DEFAULT_HTTP_MIRROR=""
+DEFAULT_HTTP_PG_IMAGE="postgres:18-alpine"
 
 # 运行期配置项（可通过命令行参数或环境变量覆盖）
 ACTION="auto"
@@ -29,6 +32,7 @@ PORT="${YUJIAN_PORT:-}"
 DOMAIN="${YUJIAN_DOMAIN:-}"
 PUBLIC_BASE_URL="${YUJIAN_PUBLIC_BASE_URL:-}"
 REGISTRY="${YUJIAN_REGISTRY:-}"
+HTTP_MIRROR="${YUJIAN_HTTP_MIRROR:-$DEFAULT_HTTP_MIRROR}"
 YUJIAN_IMAGE="${YUJIAN_IMAGE:-}"
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-}"
 POSTGRES_DB="${POSTGRES_DB:-yujian}"
@@ -102,7 +106,8 @@ print_usage() {
   --port <PORT>             lan 模式宿主机端口（默认 8080）
   --domain <HOST>           caddy 模式公网域名（如 car.example.com）
   --public-url <URL>        配对二维码优先使用的外部访问地址（可选）
-  --registry <acr|ghcr>     镜像源：acr（阿里云国内推荐）或 ghcr（GitHub）
+  --registry <http|acr|ghcr> 镜像源：http（HTTP 镜像站直下）/ acr（阿里云）/ ghcr（GitHub）
+  --http-mirror <URL>       指定 HTTP 镜像包分发基址（如 http://x.x.x.x:18000/yujian）
   --image <IMAGE>           自定义 yujian-server 镜像地址
   --pg-image <IMAGE>        自定义 PostgreSQL 16 镜像地址（支持国内镜像加速前缀）
   --db-password <PASSWORD>  指定 PostgreSQL 密码（留空则自动生成强随机密码）
@@ -130,7 +135,8 @@ parse_args() {
       --port)             PORT="${2:?--port 需要指定端口号}"; shift 2 ;;
       --domain)           DOMAIN="${2:?--domain 需要指定域名}"; shift 2 ;;
       --public-url)       PUBLIC_BASE_URL="${2:?--public-url 需要指定完整 URL}"; shift 2 ;;
-      --registry)         REGISTRY="${2:?--registry 需要指定 acr 或 ghcr}"; shift 2 ;;
+      --registry)         REGISTRY="${2:?--registry 需要指定 http、acr 或 ghcr}"; shift 2 ;;
+      --http-mirror)      HTTP_MIRROR="${2:?--http-mirror 需要指定 URL}"; shift 2 ;;
       --image)            YUJIAN_IMAGE="${2:?--image 需要指定镜像地址}"; shift 2 ;;
       --pg-image)         POSTGRES_IMAGE="${2:?--pg-image 需要指定镜像地址}"; shift 2 ;;
       --db-password)      POSTGRES_PASSWORD="${2:?--db-password 需要指定密码}"; shift 2 ;;
@@ -480,6 +486,7 @@ write_env_file() {
 # 服务端与数据库镜像
 YUJIAN_IMAGE=${YUJIAN_IMAGE}
 POSTGRES_IMAGE=${POSTGRES_IMAGE}
+YUJIAN_HTTP_MIRROR=${HTTP_MIRROR}
 
 # 部署模式（lan 或 caddy）与端口
 YUJIAN_DEPLOY_MODE=${mode}
@@ -572,16 +579,55 @@ run_compose() {
   (cd "$dir" && "${COMPOSE_CMD[@]}" "${file_args[@]}" "$@")
 }
 
+download_and_load_image_tar() {
+  local tar_url="$1"
+  local label="$2"
+  log_info "从 HTTP 分发站下载并导入 ${label}：${tar_url}"
+  if ! command -v curl >/dev/null 2>&1; then
+    log_err "缺少 curl，无法从 HTTP 分发站下载镜像包。"
+    exit 1
+  fi
+  if command -v gzip >/dev/null 2>&1; then
+    curl -fSL "$tar_url" | gzip -dc | "${DOCKER_PREFIX[@]}" load
+  else
+    curl -fSL "$tar_url" | "${DOCKER_PREFIX[@]}" load
+  fi
+  log_ok "${label} 导入完成。"
+}
+
 pull_or_use_local_images() {
   local dir="$1"
-  local app_img pg_img
+  local force_refresh="${2:-0}"
+  local app_img pg_img mirror_url
   app_img="$(read_env_value "$dir/.env" "YUJIAN_IMAGE")"
   pg_img="$(read_env_value "$dir/.env" "POSTGRES_IMAGE")"
+  mirror_url="$(read_env_value "$dir/.env" "YUJIAN_HTTP_MIRROR")"
+  mirror_url="${mirror_url:-$HTTP_MIRROR}"
   app_img="${app_img:-$DEFAULT_GHCR_IMAGE}"
   pg_img="${pg_img:-$DEFAULT_PG_IMAGE}"
 
   if [[ "$NO_PULL" == "1" ]]; then
     log_info "离线/本地镜像模式（--no-pull）：跳过远程拉取，直接使用本机镜像。"
+    return 0
+  fi
+
+  # 若配置了 HTTP 镜像包分发站，则通过 HTTP 直接下载 .tar.gz 并 docker load，无需访问 GitHub / Docker Hub
+  if [[ -n "$mirror_url" && ( "$app_img" == "yujian-server:local" || "${REGISTRY:-}" == "http" ) ]]; then
+    mirror_url="${mirror_url%/}"
+    if [[ "$DRY_RUN" == "1" ]]; then
+      log_info "[dry-run] 跳过 HTTP 镜像包下载：${mirror_url}/images/yujian-server-amd64.tar.gz"
+      return 0
+    fi
+    if [[ "$force_refresh" == "1" ]] || ! "${DOCKER_PREFIX[@]}" image inspect "$app_img" >/dev/null 2>&1; then
+      download_and_load_image_tar "${mirror_url}/images/yujian-server-amd64.tar.gz" "yujian-server 镜像"
+    else
+      log_info "本机已存在 ${app_img}，跳过重复下载（执行 --upgrade 可强制更新）。"
+    fi
+    if ! "${DOCKER_PREFIX[@]}" image inspect "$pg_img" >/dev/null 2>&1; then
+      download_and_load_image_tar "${mirror_url}/images/postgres-alpine-amd64.tar.gz" "PostgreSQL 镜像（${pg_img}）"
+    else
+      log_info "本机已存在数据库镜像 ${pg_img}，跳过重复下载。"
+    fi
     return 0
   fi
 
@@ -594,6 +640,15 @@ pull_or_use_local_images() {
     if "${DOCKER_PREFIX[@]}" image inspect "$app_img" >/dev/null 2>&1 \
       && "${DOCKER_PREFIX[@]}" image inspect "$pg_img" >/dev/null 2>&1; then
       log_warn "远程镜像拉取失败，检测到本机已预加载所需镜像（${app_img} / ${pg_img}），自动切换本地启动。"
+      return 0
+    fi
+    if [[ -n "$mirror_url" ]]; then
+      mirror_url="${mirror_url%/}"
+      log_warn "常规镜像仓库拉取失败，自动回退至 HTTP 分发站：${mirror_url}"
+      download_and_load_image_tar "${mirror_url}/images/yujian-server-amd64.tar.gz" "yujian-server 镜像"
+      if ! "${DOCKER_PREFIX[@]}" image inspect "$pg_img" >/dev/null 2>&1; then
+        download_and_load_image_tar "${mirror_url}/images/postgres-alpine-amd64.tar.gz" "PostgreSQL 镜像"
+      fi
       return 0
     fi
     log_err "拉取镜像失败，且本机未缓存完整镜像。请检查网络、切换国内 ACR 镜像源，或预加载离线镜像后追加 --no-pull。"
@@ -645,7 +700,7 @@ print_install_summary() {
 
 save_local_copy() {
   local dir="$1"
-  # 若本地是通过文件执行则复制一份到部署目录便于后续维护；管道执行时忽略
+  # 若本地是通过文件执行则复制一份到部署目录便于后续维护；管道执行且配置了 HTTP 分发站时顺带拉取一份留存
   if [[ -f "${BASH_SOURCE[0]:-}" && "${BASH_SOURCE[0]}" != "/dev/fd/"* ]]; then
     local src_abs dst_abs
     src_abs="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/$(basename "${BASH_SOURCE[0]}")"
@@ -654,6 +709,8 @@ save_local_copy() {
       cp "$src_abs" "$dst_abs"
       chmod +x "$dst_abs"
     fi
+  elif [[ -n "$HTTP_MIRROR" && "$DRY_RUN" != "1" ]] && command -v curl >/dev/null 2>&1; then
+    curl -fsSL -m 10 "${HTTP_MIRROR%/}/scripts/install.sh" -o "$dir/install.sh" 2>/dev/null && chmod +x "$dir/install.sh" || true
   fi
 }
 
@@ -673,23 +730,40 @@ do_install() {
   if [[ -z "$YUJIAN_IMAGE" ]]; then
     if [[ -z "$REGISTRY" && "$TTY_AVAILABLE" -eq 1 ]]; then
       printf "\n%b选择容器镜像源：%b\n" "$C_BOLD" "$C_RESET" >/dev/tty
-      printf "  1) 阿里云 ACR（国内网络推荐，免代理高速拉取）\n" >/dev/tty
-      printf "  2) GitHub GHCR（海外网络 / 官方默认）\n" >/dev/tty
-      printf "  3) 自定义镜像地址\n" >/dev/tty
-      local reg_choice
-      reg_choice="$(prompt_value "请输入序号" "1")"
-      case "$reg_choice" in
-        1) REGISTRY="acr" ;;
-        2) REGISTRY="ghcr" ;;
-        3)
-          YUJIAN_IMAGE="$(prompt_value "请输入完整 yujian-server 镜像地址" "$DEFAULT_ACR_IMAGE")"
-          ;;
-        *) REGISTRY="acr" ;;
-      esac
+      if [[ -n "$HTTP_MIRROR" ]]; then
+        printf "  1) 自建 HTTP 镜像分发站（%s，免 GitHub/Docker Hub，推荐）\n" "$HTTP_MIRROR" >/dev/tty
+        printf "  2) 阿里云 ACR（国内网络推荐）\n" >/dev/tty
+        printf "  3) GitHub GHCR（海外网络）\n" >/dev/tty
+        printf "  4) 自定义镜像地址\n" >/dev/tty
+        local reg_choice
+        reg_choice="$(prompt_value "请输入序号" "1")"
+        case "$reg_choice" in
+          1) REGISTRY="http" ;;
+          2) REGISTRY="acr" ;;
+          3) REGISTRY="ghcr" ;;
+          4) YUJIAN_IMAGE="$(prompt_value "请输入完整 yujian-server 镜像地址" "$DEFAULT_ACR_IMAGE")" ;;
+          *) REGISTRY="http" ;;
+        esac
+      else
+        printf "  1) 阿里云 ACR（国内网络推荐，免代理高速拉取）\n" >/dev/tty
+        printf "  2) GitHub GHCR（海外网络 / 官方默认）\n" >/dev/tty
+        printf "  3) 自定义镜像地址\n" >/dev/tty
+        local reg_choice
+        reg_choice="$(prompt_value "请输入序号" "1")"
+        case "$reg_choice" in
+          1) REGISTRY="acr" ;;
+          2) REGISTRY="ghcr" ;;
+          3) YUJIAN_IMAGE="$(prompt_value "请输入完整 yujian-server 镜像地址" "$DEFAULT_ACR_IMAGE")" ;;
+          *) REGISTRY="acr" ;;
+        esac
+      fi
     fi
 
     if [[ -z "$YUJIAN_IMAGE" ]]; then
-      case "${REGISTRY:-acr}" in
+      local default_reg="acr"
+      [[ -n "$HTTP_MIRROR" ]] && default_reg="http"
+      case "${REGISTRY:-$default_reg}" in
+        http) YUJIAN_IMAGE="yujian-server:local" ;;
         ghcr) YUJIAN_IMAGE="$DEFAULT_GHCR_IMAGE" ;;
         acr|*) YUJIAN_IMAGE="$DEFAULT_ACR_IMAGE" ;;
       esac
@@ -697,10 +771,14 @@ do_install() {
   fi
 
   if [[ -z "$POSTGRES_IMAGE" ]]; then
+    local pg_default="$DEFAULT_PG_IMAGE"
+    if [[ -n "$HTTP_MIRROR" && ( "${REGISTRY:-}" == "http" || "$YUJIAN_IMAGE" == "yujian-server:local" ) ]]; then
+      pg_default="$DEFAULT_HTTP_PG_IMAGE"
+    fi
     if [[ "$TTY_AVAILABLE" -eq 1 ]]; then
-      POSTGRES_IMAGE="$(prompt_value "PostgreSQL 16 镜像（国内可加镜像加速前缀，默认直接回车）" "$DEFAULT_PG_IMAGE")"
+      POSTGRES_IMAGE="$(prompt_value "PostgreSQL 镜像（默认直接回车）" "$pg_default")"
     else
-      POSTGRES_IMAGE="$DEFAULT_PG_IMAGE"
+      POSTGRES_IMAGE="$pg_default"
     fi
   fi
 
@@ -850,7 +928,7 @@ do_upgrade() {
   write_compose_files "$INSTALL_DIR" "$mode"
   save_local_copy "$INSTALL_DIR"
 
-  pull_or_use_local_images "$INSTALL_DIR"
+  pull_or_use_local_images "$INSTALL_DIR" 1
   run_compose "$INSTALL_DIR" up -d --remove-orphans
 
   if [[ "$DRY_RUN" != "1" ]]; then
