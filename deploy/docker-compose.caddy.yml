@@ -1,0 +1,32 @@
+# 公网轻量云自动 HTTPS 扩展编排
+# 启动命令：docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d
+services:
+  yujian:
+    # 公网模式关闭宿主机明文端口直曝，仅由 Caddy 反代
+    ports: !reset []
+    environment:
+      YUJIAN_SECURE_COOKIE: "true"
+
+  caddy:
+    image: caddy:2-alpine
+    container_name: yujian-caddy
+    restart: unless-stopped
+    depends_on:
+      yujian:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      YUJIAN_DOMAIN: ${YUJIAN_DOMAIN:?请先在 .env 中填写已解析到本机的域名 YUJIAN_DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks:
+      - yujian_internal
+
+volumes:
+  caddy_data:
+  caddy_config:
