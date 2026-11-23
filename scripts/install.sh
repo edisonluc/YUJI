@@ -41,7 +41,9 @@ POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
 YUJIAN_MASTER_KEY="${YUJIAN_MASTER_KEY:-}"
 AMAP_WEB_KEY="${YUJIAN_AMAP_WEB_KEY:-}"
 TZ_VALUE="${TZ:-Asia/Shanghai}"
-NON_INTERACTIVE="${YUJIAN_NON_INTERACTIVE:-0}"
+# 默认全自动无交互执行，固定默认端口 7078（传入 --interactive 可切回交互向导）
+DEFAULT_PORT="7078"
+NON_INTERACTIVE="${YUJIAN_NON_INTERACTIVE:-1}"
 DRY_RUN="${YUJIAN_DRY_RUN:-0}"
 NO_PULL="${YUJIAN_NO_PULL:-0}"
 PURGE_VOLUMES=0
@@ -103,7 +105,7 @@ print_usage() {
 配置选项：
   --dir <PATH>              部署目录（默认 /opt/yujian，无写权限时回退 ~/yujian）
   --mode <lan|caddy>        部署模式：lan（NAS/局域网/Tailscale）或 caddy（公网自动 HTTPS）
-  --port <PORT>             lan 模式宿主机端口（默认 8080）
+  --port <PORT>             lan 模式宿主机端口（默认 7078）
   --domain <HOST>           caddy 模式公网域名（如 car.example.com）
   --public-url <URL>        配对二维码优先使用的外部访问地址（可选）
   --registry <http|acr|ghcr> 镜像源：http（HTTP 镜像站直下）/ acr（阿里云）/ ghcr（GitHub）
@@ -113,7 +115,8 @@ print_usage() {
   --db-password <PASSWORD>  指定 PostgreSQL 密码（留空则自动生成强随机密码）
   --amap-key <KEY>          可选高德 Web 地图 Key（留空使用免 Key 开源底图）
   --no-pull                 离线/预加载镜像模式（跳过 docker compose pull，直接使用本机已有镜像）
-  --non-interactive         无交互模式（全部采用参数/环境变量/安全默认值）
+  --interactive             启用交互式向导（脚本默认全自动无交互执行）
+  --non-interactive         显式指定无交互模式（默认即开启）
   --dry-run                 演练模式（仅生成配置并校验，不拉取或启动容器）
 EOF
 }
@@ -127,6 +130,7 @@ parse_args() {
       --status)           ACTION="status"; shift ;;
       --uninstall)        ACTION="uninstall"; shift ;;
       --purge-volumes)    PURGE_VOLUMES=1; shift ;;
+      --interactive)      NON_INTERACTIVE=0; shift ;;
       --non-interactive)  NON_INTERACTIVE=1; shift ;;
       --dry-run)          DRY_RUN=1; shift ;;
       --no-pull)          NO_PULL=1; shift ;;
@@ -383,7 +387,7 @@ services:
       postgres:
         condition: service_healthy
     ports:
-      - "${YUJIAN_PORT:-8080}:8080"
+      - "${YUJIAN_PORT:-7078}:8080"
     environment:
       YUJIAN_BIND: "0.0.0.0:8080"
       DATABASE_URL: "postgres://${POSTGRES_USER:-yujian}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-yujian}"
@@ -806,19 +810,19 @@ do_install() {
 
   # 4. 端口 / 域名配置
   if [[ "$DEPLOY_MODE" == "lan" ]]; then
-    PORT="${PORT:-8080}"
+    PORT="${PORT:-$DEFAULT_PORT}"
     if [[ "$TTY_AVAILABLE" -eq 1 ]]; then
       while true; do
         PORT="$(prompt_value "Web 访问端口" "$PORT")"
         if [[ ! "$PORT" =~ ^[0-9]+$ ]] || [[ "$PORT" -lt 1 || "$PORT" -gt 65535 ]]; then
           log_warn "请输入 1-65535 之间的有效端口号。"
-          PORT="8080"
+          PORT="$DEFAULT_PORT"
           continue
         fi
         if [[ "$DRY_RUN" != "1" ]] && is_port_in_use "$PORT"; then
           log_warn "检测到宿主机端口 $PORT 已被占用，建议更换端口。"
           if ! prompt_confirm "仍要使用端口 $PORT 吗？" "N"; then
-            PORT="8081"
+            PORT="7079"
             continue
           fi
         fi
@@ -829,7 +833,7 @@ do_install() {
       fi
     fi
   else
-    PORT="${PORT:-8080}"
+    PORT="${PORT:-$DEFAULT_PORT}"
     if [[ -z "$DOMAIN" && "$TTY_AVAILABLE" -eq 1 ]]; then
       while [[ -z "$DOMAIN" ]]; do
         DOMAIN="$(prompt_value "已解析到本机的公网域名（例如 car.example.com）" "")"
@@ -934,7 +938,7 @@ do_upgrade() {
   if [[ "$DRY_RUN" != "1" ]]; then
     local port
     port="$(read_env_value "$INSTALL_DIR/.env" "YUJIAN_PORT")"
-    wait_for_health "$mode" "${port:-8080}"
+    wait_for_health "$mode" "${port:-$DEFAULT_PORT}"
   fi
   log_ok "升级完成！"
 }
