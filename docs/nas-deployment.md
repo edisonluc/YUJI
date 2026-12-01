@@ -7,7 +7,7 @@
 | 场景 | 年成本 | 适用人群 |
 | :--- | :---: | :--- |
 | **家用 NAS + Tailscale（推荐）** | **¥0** | 已有家用 NAS，无需公网 IP 与域名，手机开 Tailscale 即点对点加密访问 |
-| **纯局域网部署** | **¥0** | 仅回家连接 Wi-Fi 同步，外出在 iOS 本地查看缓存与使用本地违停提醒 |
+| **纯局域网部署** | **¥0** | 仅回家连接 Wi-Fi 同步，外出在 iOS 本地查看缓存或浏览演示看板 |
 | **轻量云服务器 + Caddy 自动 HTTPS** | 约 ¥60–100 | 不希望在手机安装组网客户端，拥有独立域名直连 |
 
 ## 一键部署脚本（Linux / NAS SSH 推荐）
@@ -35,13 +35,13 @@ curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/inst
 1. 打开「文件管理」，新建目录 `/vol1/1000/docker/yujian`。
 2. 打开「Docker → Compose → 新增项目」，项目名填 `yujian`，路径选择上述目录。
 3. 粘贴 [docker-compose.yml](../deploy/docker-compose.yml) 内容，并在同目录创建 `.env`（参考 [.env.example](../deploy/.env.example)）。
-4. 点击「构建并启动」，等待 `yujian-postgres` 与 `yujian-server` 均显示运行中，浏览器打开 `http://<NAS局域网IP>:8080`。
+4. 点击「构建并启动」，等待 `yujian-postgres` 与 `yujian-server` 均显示运行中，浏览器打开 `http://<NAS局域网IP>:7078`。
 
 ## 二、群晖 Synology（Container Manager）
 
 1. 在 File Station 新建 `/docker/yujian`，上传 `docker-compose.yml` 与编辑后的 `.env`。
 2. 打开 **Container Manager → 项目 → 新增**，选择 `/docker/yujian` 并勾选自动识别 `docker-compose.yml`。
-3. 构建完成后访问 `http://<群晖IP>:8080`。
+3. 构建完成后访问 `http://<群晖IP>:7078`。
 
 ## 三、极空间 / 威联通（Container Station）
 
@@ -52,12 +52,12 @@ curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/inst
 
 1. 在 NAS 应用商店（或宿主机 Linux）安装并登录 **Tailscale**，记下 NAS 的 Tailscale 内网 IP（形如 `100.x.y.z`）或 MagicDNS 域名。
 2. 在 iPhone App Store 安装 **Tailscale** 并登录同一账号。
-3. 在 `.env` 中设置 `YUJIAN_PUBLIC_BASE_URL=http://100.x.y.z:8080`（或开启 Tailscale Serve 获得 `https://<node>.ts.net`）。
+3. 在 `.env` 中设置 `YUJIAN_PUBLIC_BASE_URL=http://100.x.y.z:7078`（或开启 Tailscale Serve 获得 `https://<node>.ts.net`）。
 4. 浏览器打开车主网页版 → 「设置 → iOS 客户端配对中心」生成配对二维码，iPhone 打开「驭见」App 扫码即可随时安全同步。
 
 ## 五、公网轻量云 + Caddy 自动 HTTPS
 
-1. 将域名 A 记录解析至云主机公网 IP，安全组放行 `80` 与 `443` 端口（无需放行 `8080`）。
+1. 将域名 A 记录解析至云主机公网 IP，安全组放行 `80` 与 `443` 端口（无需对公网放行 `7078`）。
 2. 在 `.env` 中配置 `YUJIAN_DOMAIN=car.yourdomain.com` 与 `YUJIAN_PUBLIC_BASE_URL=https://car.yourdomain.com`。
 3. 启动服务：
    ```bash
