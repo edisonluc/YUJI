@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 # ==============================================================================
-# 驭见（YUJIAN）一键自托管部署脚本
+# 驭迹（YUJI）一键自托管部署脚本
 # ------------------------------------------------------------------------------
 # 用法示例：
-#   curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/install.sh' | bash
-#   curl -fSsL 'https://yujian.example.com/scripts/install.sh' | bash
+#   curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJI/main/scripts/install.sh' | bash
+#   curl -fSsL 'https://yuji.example.com/scripts/install.sh' | bash
 #
 # 支持能力：
 #   - 交互式一键部署（家用 NAS / 局域网 / Tailscale 端口模式 & 公网 Caddy 自动 HTTPS 模式）
 #   - 国内镜像源切换（阿里云 ACR / GitHub GHCR / 自定义镜像加速前缀）
-#   - 强随机密钥自动生成（32 字节 Base64 YUJIAN_MASTER_KEY + 随机 POSTGRES_PASSWORD，chmod 600）
+#   - 强随机密钥自动生成（32 字节 Base64 YUJI_MASTER_KEY + 随机 POSTGRES_PASSWORD，chmod 600）
 #   - 重复执行安全升级（严格保留已有 .env 密钥与数据卷，绝不覆盖）
 #   - 一键数据库逻辑热备份、状态巡检、卸载与 --dry-run / --non-interactive 模式
 # ==============================================================================
@@ -17,35 +17,35 @@
 set -euo pipefail
 
 SCRIPT_VERSION="1.0.0"
-DEFAULT_ACR_IMAGE="registry.cn-hangzhou.aliyuncs.com/edisonluc/yujian-server:latest"
-DEFAULT_GHCR_IMAGE="ghcr.io/edisonluc/yujian-server:latest"
+DEFAULT_ACR_IMAGE="registry.cn-hangzhou.aliyuncs.com/edisonluc/yuji-server:latest"
+DEFAULT_GHCR_IMAGE="ghcr.io/edisonluc/yuji-server:latest"
 DEFAULT_PG_IMAGE="postgres:16-alpine"
-# 可选 HTTP 离线镜像包分发基址（由私有镜像站注入，例如 http://<IP>:<PORT>/yujian）
+# 可选 HTTP 离线镜像包分发基址（由私有镜像站注入，例如 http://<IP>:<PORT>/yuji）
 DEFAULT_HTTP_MIRROR=""
 DEFAULT_HTTP_PG_IMAGE="postgres:18-alpine"
 
 # 运行期配置项（可通过命令行参数或环境变量覆盖）
 ACTION="auto"
-INSTALL_DIR="${YUJIAN_INSTALL_DIR:-}"
-DEPLOY_MODE="${YUJIAN_DEPLOY_MODE:-}"
-PORT="${YUJIAN_PORT:-}"
-DOMAIN="${YUJIAN_DOMAIN:-}"
-PUBLIC_BASE_URL="${YUJIAN_PUBLIC_BASE_URL:-}"
-REGISTRY="${YUJIAN_REGISTRY:-}"
-HTTP_MIRROR="${YUJIAN_HTTP_MIRROR:-$DEFAULT_HTTP_MIRROR}"
-YUJIAN_IMAGE="${YUJIAN_IMAGE:-}"
+INSTALL_DIR="${YUJI_INSTALL_DIR:-}"
+DEPLOY_MODE="${YUJI_DEPLOY_MODE:-}"
+PORT="${YUJI_PORT:-}"
+DOMAIN="${YUJI_DOMAIN:-}"
+PUBLIC_BASE_URL="${YUJI_PUBLIC_BASE_URL:-}"
+REGISTRY="${YUJI_REGISTRY:-}"
+HTTP_MIRROR="${YUJI_HTTP_MIRROR:-$DEFAULT_HTTP_MIRROR}"
+YUJI_IMAGE="${YUJI_IMAGE:-}"
 POSTGRES_IMAGE="${POSTGRES_IMAGE:-}"
-POSTGRES_DB="${POSTGRES_DB:-yujian}"
-POSTGRES_USER="${POSTGRES_USER:-yujian}"
+POSTGRES_DB="${POSTGRES_DB:-yuji}"
+POSTGRES_USER="${POSTGRES_USER:-yuji}"
 POSTGRES_PASSWORD="${POSTGRES_PASSWORD:-}"
-YUJIAN_MASTER_KEY="${YUJIAN_MASTER_KEY:-}"
-AMAP_WEB_KEY="${YUJIAN_AMAP_WEB_KEY:-}"
+YUJI_MASTER_KEY="${YUJI_MASTER_KEY:-}"
+AMAP_WEB_KEY="${YUJI_AMAP_WEB_KEY:-}"
 TZ_VALUE="${TZ:-Asia/Shanghai}"
 # 默认全自动无交互执行，固定默认端口 7078（传入 --interactive 可切回交互向导）
 DEFAULT_PORT="7078"
-NON_INTERACTIVE="${YUJIAN_NON_INTERACTIVE:-1}"
-DRY_RUN="${YUJIAN_DRY_RUN:-0}"
-NO_PULL="${YUJIAN_NO_PULL:-0}"
+NON_INTERACTIVE="${YUJI_NON_INTERACTIVE:-1}"
+DRY_RUN="${YUJI_DRY_RUN:-0}"
+NO_PULL="${YUJI_NO_PULL:-0}"
 PURGE_VOLUMES=0
 
 # 探测到的运行命令
@@ -79,19 +79,19 @@ log_err()     { printf "%b[错误]%b %s\n" "$C_RED" "$C_RESET" "$*" >&2; }
 
 print_banner() {
   printf "\n%b==============================================================%b\n" "$C_CYAN" "$C_RESET"
-  printf "%b  驭见（YUJIAN）一键自托管部署向导  v%s%b\n" "$C_BOLD" "$SCRIPT_VERSION" "$C_RESET"
+  printf "%b  驭迹（YUJI）一键自托管部署向导  v%s%b\n" "$C_BOLD" "$SCRIPT_VERSION" "$C_RESET"
   printf "%b  Rust 单二进制服务端 + PostgreSQL 16 双容器 · 100%% 个人私有%b\n" "$C_DIM" "$C_RESET"
   printf "%b==============================================================%b\n\n" "$C_CYAN" "$C_RESET"
 }
 
 print_usage() {
   cat <<'EOF'
-驭见（YUJIAN）一键自托管部署脚本
+驭迹（YUJI）一键自托管部署脚本
 
 用法：
   bash install.sh [动作选项] [配置选项]
-  curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/install.sh' | bash
-  curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJIAN/main/scripts/install.sh' | bash -s -- [选项]
+  curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJI/main/scripts/install.sh' | bash
+  curl -fSsL 'https://raw.githubusercontent.com/edisonluc/YUJI/main/scripts/install.sh' | bash -s -- [选项]
 
 动作选项：
   --install                 执行首次部署（默认；若目录已部署则进入维护菜单）
@@ -103,14 +103,14 @@ print_usage() {
   -h, --help                显示本帮助信息
 
 配置选项：
-  --dir <PATH>              部署目录（默认 /opt/yujian，无写权限时回退 ~/yujian）
+  --dir <PATH>              部署目录（默认 /opt/yuji，无写权限时回退 ~/yuji）
   --mode <lan|caddy>        部署模式：lan（NAS/局域网/Tailscale）或 caddy（公网自动 HTTPS）
   --port <PORT>             lan 模式宿主机端口（默认 7078）
   --domain <HOST>           caddy 模式公网域名（如 car.example.com）
   --public-url <URL>        配对二维码优先使用的外部访问地址（可选）
   --registry <http|acr|ghcr> 镜像源：http（HTTP 镜像站直下）/ acr（阿里云）/ ghcr（GitHub）
-  --http-mirror <URL>       指定 HTTP 镜像包分发基址（如 http://x.x.x.x:18000/yujian）
-  --image <IMAGE>           自定义 yujian-server 镜像地址
+  --http-mirror <URL>       指定 HTTP 镜像包分发基址（如 http://x.x.x.x:18000/yuji）
+  --image <IMAGE>           自定义 yuji-server 镜像地址
   --pg-image <IMAGE>        自定义 PostgreSQL 16 镜像地址（支持国内镜像加速前缀）
   --db-password <PASSWORD>  指定 PostgreSQL 密码（留空则自动生成强随机密码）
   --amap-key <KEY>          可选高德 Web 地图 Key（留空使用免 Key 开源底图）
@@ -141,7 +141,7 @@ parse_args() {
       --public-url)       PUBLIC_BASE_URL="${2:?--public-url 需要指定完整 URL}"; shift 2 ;;
       --registry)         REGISTRY="${2:?--registry 需要指定 http、acr 或 ghcr}"; shift 2 ;;
       --http-mirror)      HTTP_MIRROR="${2:?--http-mirror 需要指定 URL}"; shift 2 ;;
-      --image)            YUJIAN_IMAGE="${2:?--image 需要指定镜像地址}"; shift 2 ;;
+      --image)            YUJI_IMAGE="${2:?--image 需要指定镜像地址}"; shift 2 ;;
       --pg-image)         POSTGRES_IMAGE="${2:?--pg-image 需要指定镜像地址}"; shift 2 ;;
       --db-password)      POSTGRES_PASSWORD="${2:?--db-password 需要指定密码}"; shift 2 ;;
       --amap-key)         AMAP_WEB_KEY="${2:?--amap-key 需要指定高德 Key}"; shift 2 ;;
@@ -259,9 +259,9 @@ detect_default_install_dir() {
     return
   fi
   if [[ "$(id -u)" -eq 0 ]] || [[ -w "/opt" ]]; then
-    INSTALL_DIR="/opt/yujian"
+    INSTALL_DIR="/opt/yuji"
   else
-    INSTALL_DIR="${HOME}/yujian"
+    INSTALL_DIR="${HOME}/yuji"
   fi
 }
 
@@ -279,7 +279,7 @@ detect_docker() {
   fi
 
   if ! command -v docker >/dev/null 2>&1; then
-    log_warn "未检测到 Docker，驭见服务端需要 Docker 与 Docker Compose 运行环境。"
+    log_warn "未检测到 Docker，驭迹服务端需要 Docker 与 Docker Compose 运行环境。"
     if [[ "$(uname -s)" == "Linux" ]] && prompt_confirm "是否尝试使用官方脚本自动安装 Docker（Linux）？" "N"; then
       if [[ "$(id -u)" -eq 0 ]]; then
         curl -fSsL https://get.docker.com | sh
@@ -360,62 +360,62 @@ write_compose_files() {
 services:
   postgres:
     image: ${POSTGRES_IMAGE:-postgres:16-alpine}
-    container_name: yujian-postgres
+    container_name: yuji-postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-yujian}
-      POSTGRES_USER: ${POSTGRES_USER:-yujian}
+      POSTGRES_DB: ${POSTGRES_DB:-yuji}
+      POSTGRES_USER: ${POSTGRES_USER:-yuji}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?请先在 .env 中设置强随机 POSTGRES_PASSWORD}
       PGDATA: /var/lib/postgresql/data
       TZ: ${TZ:-Asia/Shanghai}
     volumes:
-      - yujian_pgdata:/var/lib/postgresql/data
+      - yuji_pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yujian} -d ${POSTGRES_DB:-yujian}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-yuji} -d ${POSTGRES_DB:-yuji}"]
       interval: 10s
       timeout: 5s
       retries: 5
     networks:
-      - yujian_internal
+      - yuji_internal
 
-  yujian:
+  yuji:
     # 默认 GHCR 镜像；国内网络可切换为阿里云 ACR 镜像地址（见 .env）
-    image: ${YUJIAN_IMAGE:-ghcr.io/edisonluc/yujian-server:latest}
-    container_name: yujian-server
+    image: ${YUJI_IMAGE:-ghcr.io/edisonluc/yuji-server:latest}
+    container_name: yuji-server
     restart: unless-stopped
     depends_on:
       postgres:
         condition: service_healthy
     ports:
-      - "${YUJIAN_PORT:-7078}:8080"
+      - "${YUJI_PORT:-7078}:8080"
     environment:
-      YUJIAN_BIND: "0.0.0.0:8080"
-      DATABASE_URL: "postgres://${POSTGRES_USER:-yujian}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-yujian}"
-      YUJIAN_MASTER_KEY: ${YUJIAN_MASTER_KEY:?请先在 .env 中设置 32 字节 Base64 主密钥 YUJIAN_MASTER_KEY}
-      YUJIAN_SECURE_COOKIE: ${YUJIAN_SECURE_COOKIE:-false}
-      YUJIAN_APP_ATTEST_MODE: ${YUJIAN_APP_ATTEST_MODE:-enforce}
-      YUJIAN_APP_ID: ${YUJIAN_APP_ID:-JCLGGFTLPJ.com.luchong.yujian}
-      YUJIAN_AMAP_WEB_KEY: ${YUJIAN_AMAP_WEB_KEY:-}
-      YUJIAN_PUBLIC_BASE_URL: ${YUJIAN_PUBLIC_BASE_URL:-}
-      YUJIAN_DATA_DIR: "/data"
+      YUJI_BIND: "0.0.0.0:8080"
+      DATABASE_URL: "postgres://${POSTGRES_USER:-yuji}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-yuji}"
+      YUJI_MASTER_KEY: ${YUJI_MASTER_KEY:?请先在 .env 中设置 32 字节 Base64 主密钥 YUJI_MASTER_KEY}
+      YUJI_SECURE_COOKIE: ${YUJI_SECURE_COOKIE:-false}
+      YUJI_APP_ATTEST_MODE: ${YUJI_APP_ATTEST_MODE:-enforce}
+      YUJI_APP_ID: ${YUJI_APP_ID:-JCLGGFTLPJ.com.luchong.yuji}
+      YUJI_AMAP_WEB_KEY: ${YUJI_AMAP_WEB_KEY:-}
+      YUJI_PUBLIC_BASE_URL: ${YUJI_PUBLIC_BASE_URL:-}
+      YUJI_DATA_DIR: "/data"
       TZ: ${TZ:-Asia/Shanghai}
-      RUST_LOG: ${RUST_LOG:-info,yujian_server=info}
+      RUST_LOG: ${RUST_LOG:-info,yuji_server=info}
     volumes:
-      - yujian_data:/data
+      - yuji_data:/data
     healthcheck:
-      test: ["CMD", "/yujian-server", "healthcheck"]
+      test: ["CMD", "/yuji-server", "healthcheck"]
       interval: 15s
       timeout: 5s
       retries: 3
     networks:
-      - yujian_internal
+      - yuji_internal
 
 volumes:
-  yujian_pgdata:
-  yujian_data:
+  yuji_pgdata:
+  yuji_data:
 
 networks:
-  yujian_internal:
+  yuji_internal:
     driver: bridge
 EOF
 
@@ -424,31 +424,31 @@ EOF
 # 公网轻量云自动 HTTPS 扩展编排
 # 启动命令：docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d
 services:
-  yujian:
+  yuji:
     # 公网模式关闭宿主机明文端口直曝，仅由 Caddy 反代
     ports: !reset []
     environment:
-      YUJIAN_SECURE_COOKIE: "true"
+      YUJI_SECURE_COOKIE: "true"
 
   caddy:
     image: ${CADDY_IMAGE:-caddy:2-alpine}
-    container_name: yujian-caddy
+    container_name: yuji-caddy
     restart: unless-stopped
     depends_on:
-      yujian:
+      yuji:
         condition: service_healthy
     ports:
       - "80:80"
       - "443:443"
       - "443:443/udp"
     environment:
-      YUJIAN_DOMAIN: ${YUJIAN_DOMAIN:?请先在 .env 中填写已解析到本机的域名 YUJIAN_DOMAIN}
+      YUJI_DOMAIN: ${YUJI_DOMAIN:?请先在 .env 中填写已解析到本机的域名 YUJI_DOMAIN}
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
     networks:
-      - yujian_internal
+      - yuji_internal
 
 volumes:
   caddy_data:
@@ -456,7 +456,7 @@ volumes:
 EOF
 
     cat >"$dir/Caddyfile" <<'EOF'
-{$YUJIAN_DOMAIN} {
+{$YUJI_DOMAIN} {
     encode zstd gzip
 
     header {
@@ -467,7 +467,7 @@ EOF
         -Server
     }
 
-    reverse_proxy yujian:8080
+    reverse_proxy yuji:8080
 }
 EOF
   fi
@@ -483,18 +483,18 @@ write_env_file() {
   umask 077
   cat >"$env_file" <<EOF
 # ============================================================
-# 驭见（YUJIAN）自托管环境配置（由 install.sh 自动生成）
-# 警告：请单独离线备份 YUJIAN_MASTER_KEY，丢失将无法解密已存凭据！
+# 驭迹（YUJI）自托管环境配置（由 install.sh 自动生成）
+# 警告：请单独离线备份 YUJI_MASTER_KEY，丢失将无法解密已存凭据！
 # ============================================================
 
 # 服务端与数据库镜像
-YUJIAN_IMAGE=${YUJIAN_IMAGE}
+YUJI_IMAGE=${YUJI_IMAGE}
 POSTGRES_IMAGE=${POSTGRES_IMAGE}
-YUJIAN_HTTP_MIRROR=${HTTP_MIRROR}
+YUJI_HTTP_MIRROR=${HTTP_MIRROR}
 
 # 部署模式（lan 或 caddy）与端口
-YUJIAN_DEPLOY_MODE=${mode}
-YUJIAN_PORT=${PORT}
+YUJI_DEPLOY_MODE=${mode}
+YUJI_PORT=${PORT}
 
 # PostgreSQL 16 配置
 POSTGRES_DB=${POSTGRES_DB}
@@ -502,21 +502,21 @@ POSTGRES_USER=${POSTGRES_USER}
 POSTGRES_PASSWORD=${POSTGRES_PASSWORD}
 
 # 32 字节 Base64 凭据加密主密钥
-YUJIAN_MASTER_KEY=${YUJIAN_MASTER_KEY}
+YUJI_MASTER_KEY=${YUJI_MASTER_KEY}
 
 # 时区与安全 Cookie
 TZ=${TZ_VALUE}
-YUJIAN_SECURE_COOKIE=${secure_cookie}
+YUJI_SECURE_COOKIE=${secure_cookie}
 
 # 公网域名与外部访问基址（按需填写）
-YUJIAN_DOMAIN=${DOMAIN}
-YUJIAN_PUBLIC_BASE_URL=${PUBLIC_BASE_URL}
+YUJI_DOMAIN=${DOMAIN}
+YUJI_PUBLIC_BASE_URL=${PUBLIC_BASE_URL}
 
 # 可选高德 Web 地图 Key（留空自动使用免 Key 开源底图）
-YUJIAN_AMAP_WEB_KEY=${AMAP_WEB_KEY}
+YUJI_AMAP_WEB_KEY=${AMAP_WEB_KEY}
 
 # 日志级别
-RUST_LOG=info,yujian_server=info
+RUST_LOG=info,yuji_server=info
 EOF
   chmod 600 "$env_file"
 }
@@ -559,18 +559,18 @@ wait_for_health() {
   local max_wait=60
   local elapsed=0
 
-  log_info "等待 PostgreSQL 16 与 yujian-server 就绪（最多 ${max_wait} 秒）..."
+  log_info "等待 PostgreSQL 16 与 yuji-server 就绪（最多 ${max_wait} 秒）..."
   while [[ $elapsed -lt $max_wait ]]; do
     local status=""
-    status="$("${DOCKER_PREFIX[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' yujian-server 2>/dev/null || true)"
+    status="$("${DOCKER_PREFIX[@]}" inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' yuji-server 2>/dev/null || true)"
     if [[ "$status" == "healthy" ]]; then
-      log_ok "yujian-server 健康检查通过！"
+      log_ok "yuji-server 健康检查通过！"
       return 0
     fi
     if [[ "$mode" == "lan" ]] && command -v curl >/dev/null 2>&1; then
       if curl -fsS -m 2 "http://127.0.0.1:${port}/health/ready" >/dev/null 2>&1 \
         || curl -fsS -m 2 "http://127.0.0.1:${port}/health/live" >/dev/null 2>&1; then
-        log_ok "yujian-server HTTP 健康检查通过！"
+        log_ok "yuji-server HTTP 健康检查通过！"
         return 0
       fi
     fi
@@ -618,9 +618,9 @@ pull_or_use_local_images() {
   local dir="$1"
   local force_refresh="${2:-0}"
   local app_img pg_img mirror_url
-  app_img="$(read_env_value "$dir/.env" "YUJIAN_IMAGE")"
+  app_img="$(read_env_value "$dir/.env" "YUJI_IMAGE")"
   pg_img="$(read_env_value "$dir/.env" "POSTGRES_IMAGE")"
-  mirror_url="$(read_env_value "$dir/.env" "YUJIAN_HTTP_MIRROR")"
+  mirror_url="$(read_env_value "$dir/.env" "YUJI_HTTP_MIRROR")"
   mirror_url="${mirror_url:-$HTTP_MIRROR}"
   app_img="${app_img:-$DEFAULT_GHCR_IMAGE}"
   pg_img="${pg_img:-$DEFAULT_PG_IMAGE}"
@@ -631,14 +631,14 @@ pull_or_use_local_images() {
   fi
 
   # 若配置了 HTTP 镜像包分发站，则通过 HTTP 直接下载 .tar.gz 并 docker load，无需访问 GitHub / Docker Hub
-  if [[ -n "$mirror_url" && ( "$app_img" == "yujian-server:local" || "${REGISTRY:-}" == "http" ) ]]; then
+  if [[ -n "$mirror_url" && ( "$app_img" == "yuji-server:local" || "${REGISTRY:-}" == "http" ) ]]; then
     mirror_url="${mirror_url%/}"
     if [[ "$DRY_RUN" == "1" ]]; then
-      log_info "[dry-run] 跳过 HTTP 镜像包下载：${mirror_url}/images/yujian-server-amd64.tar.gz"
+      log_info "[dry-run] 跳过 HTTP 镜像包下载：${mirror_url}/images/yuji-server-amd64.tar.gz"
       return 0
     fi
     if [[ "$force_refresh" == "1" ]] || ! "${DOCKER_PREFIX[@]}" image inspect "$app_img" >/dev/null 2>&1; then
-      download_and_load_image_tar "${mirror_url}/images/yujian-server-amd64.tar.gz" "yujian-server 镜像"
+      download_and_load_image_tar "${mirror_url}/images/yuji-server-amd64.tar.gz" "yuji-server 镜像"
     else
       log_info "本机已存在 ${app_img}，跳过重复下载（执行 --upgrade 可强制更新）。"
     fi
@@ -664,7 +664,7 @@ pull_or_use_local_images() {
     if [[ -n "$mirror_url" ]]; then
       mirror_url="${mirror_url%/}"
       log_warn "常规镜像仓库拉取失败，自动回退至 HTTP 分发站：${mirror_url}"
-      download_and_load_image_tar "${mirror_url}/images/yujian-server-amd64.tar.gz" "yujian-server 镜像"
+      download_and_load_image_tar "${mirror_url}/images/yuji-server-amd64.tar.gz" "yuji-server 镜像"
       if ! "${DOCKER_PREFIX[@]}" image inspect "$pg_img" >/dev/null 2>&1; then
         download_and_load_image_tar "${mirror_url}/images/postgres-alpine-amd64.tar.gz" "PostgreSQL 镜像"
       fi
@@ -696,7 +696,7 @@ print_install_summary() {
   fi
 
   printf "\n%b==============================================================%b\n" "$C_GREEN" "$C_RESET"
-  printf "%b  驭见（YUJIAN）部署完成！%b\n" "$C_BOLD" "$C_RESET"
+  printf "%b  驭迹（YUJI）部署完成！%b\n" "$C_BOLD" "$C_RESET"
   printf "%b==============================================================%b\n" "$C_GREEN" "$C_RESET"
   printf "  部署目录：  %s\n" "$dir"
   printf "  访问地址：  %b%s%b\n" "$C_CYAN" "$access_url" "$C_RESET"
@@ -712,15 +712,15 @@ print_install_summary() {
   printf "\n%b首次使用 3 步引导：%b\n" "$C_BOLD" "$C_RESET"
   printf "  1. 浏览器打开上述地址，通过两步向导设置您的私有实例密码（无弱默认密码）。\n"
   printf "  2. 在「设置 → 数据源绑定」中自主完成只读上游授权。\n"
-  printf "  3. 在「设置 → iOS 客户端配对中心」生成配对二维码，用 iPhone「驭见」App 扫码连接。\n"
+  printf "  3. 在「设置 → iOS 客户端配对中心」生成配对二维码，用 iPhone「驭迹」App 扫码连接。\n"
   printf "\n%b重要安全提示：%b\n" "$C_YELLOW" "$C_RESET"
-  printf "  请务必将 %s/.env 中的 YUJIAN_MASTER_KEY 单独离线备份！\n" "$dir"
+  printf "  请务必将 %s/.env 中的 YUJI_MASTER_KEY 单独离线备份！\n" "$dir"
   printf "  若主密钥丢失，即使有数据库备份也无法解密已存储的上游凭据。\n"
   printf "\n%b常用维护命令：%b\n" "$C_BOLD" "$C_RESET"
   printf "  升级镜像：  bash %s/install.sh --upgrade --dir %s\n" "$dir" "$dir"
   printf "  热备份库：  bash %s/install.sh --backup --dir %s\n" "$dir" "$dir"
   printf "  查看状态：  bash %s/install.sh --status --dir %s\n" "$dir" "$dir"
-  printf "  查看日志：  cd %s && docker compose logs -f yujian\n" "$dir"
+  printf "  查看日志：  cd %s && docker compose logs -f yuji\n" "$dir"
   printf "%b==============================================================%b\n\n" "$C_GREEN" "$C_RESET"
 }
 
@@ -753,7 +753,7 @@ do_install() {
   fi
 
   # 2. 镜像源选择
-  if [[ -z "$YUJIAN_IMAGE" ]]; then
+  if [[ -z "$YUJI_IMAGE" ]]; then
     if [[ -z "$REGISTRY" && "$TTY_AVAILABLE" -eq 1 ]]; then
       printf "\n%b选择容器镜像源：%b\n" "$C_BOLD" "$C_RESET" >/dev/tty
       if [[ -n "$HTTP_MIRROR" ]]; then
@@ -767,7 +767,7 @@ do_install() {
           1) REGISTRY="http" ;;
           2) REGISTRY="acr" ;;
           3) REGISTRY="ghcr" ;;
-          4) YUJIAN_IMAGE="$(prompt_value "请输入完整 yujian-server 镜像地址" "$DEFAULT_ACR_IMAGE")" ;;
+          4) YUJI_IMAGE="$(prompt_value "请输入完整 yuji-server 镜像地址" "$DEFAULT_ACR_IMAGE")" ;;
           *) REGISTRY="http" ;;
         esac
       else
@@ -779,26 +779,26 @@ do_install() {
         case "$reg_choice" in
           1) REGISTRY="acr" ;;
           2) REGISTRY="ghcr" ;;
-          3) YUJIAN_IMAGE="$(prompt_value "请输入完整 yujian-server 镜像地址" "$DEFAULT_ACR_IMAGE")" ;;
+          3) YUJI_IMAGE="$(prompt_value "请输入完整 yuji-server 镜像地址" "$DEFAULT_ACR_IMAGE")" ;;
           *) REGISTRY="acr" ;;
         esac
       fi
     fi
 
-    if [[ -z "$YUJIAN_IMAGE" ]]; then
+    if [[ -z "$YUJI_IMAGE" ]]; then
       local default_reg="acr"
       [[ -n "$HTTP_MIRROR" ]] && default_reg="http"
       case "${REGISTRY:-$default_reg}" in
-        http) YUJIAN_IMAGE="yujian-server:local" ;;
-        ghcr) YUJIAN_IMAGE="$DEFAULT_GHCR_IMAGE" ;;
-        acr|*) YUJIAN_IMAGE="$DEFAULT_ACR_IMAGE" ;;
+        http) YUJI_IMAGE="yuji-server:local" ;;
+        ghcr) YUJI_IMAGE="$DEFAULT_GHCR_IMAGE" ;;
+        acr|*) YUJI_IMAGE="$DEFAULT_ACR_IMAGE" ;;
       esac
     fi
   fi
 
   if [[ -z "$POSTGRES_IMAGE" ]]; then
     local pg_default="$DEFAULT_PG_IMAGE"
-    if [[ -n "$HTTP_MIRROR" && ( "${REGISTRY:-}" == "http" || "$YUJIAN_IMAGE" == "yujian-server:local" ) ]]; then
+    if [[ -n "$HTTP_MIRROR" && ( "${REGISTRY:-}" == "http" || "$YUJI_IMAGE" == "yuji-server:local" ) ]]; then
       pg_default="$DEFAULT_HTTP_PG_IMAGE"
     fi
     if [[ "$TTY_AVAILABLE" -eq 1 ]]; then
@@ -868,7 +868,7 @@ do_install() {
       done
     fi
     if [[ -z "$DOMAIN" ]]; then
-      log_err "caddy 模式必须通过 --domain 或 YUJIAN_DOMAIN 指定域名。"
+      log_err "caddy 模式必须通过 --domain 或 YUJI_DOMAIN 指定域名。"
       exit 1
     fi
     PUBLIC_BASE_URL="${PUBLIC_BASE_URL:-https://${DOMAIN}}"
@@ -897,9 +897,9 @@ do_install() {
     fi
   fi
 
-  if [[ -z "$YUJIAN_MASTER_KEY" ]]; then
-    YUJIAN_MASTER_KEY="$(generate_base64_key)"
-    log_info "已自动生成 32 字节 Base64 凭据加密主密钥（YUJIAN_MASTER_KEY）。"
+  if [[ -z "$YUJI_MASTER_KEY" ]]; then
+    YUJI_MASTER_KEY="$(generate_base64_key)"
+    log_info "已自动生成 32 字节 Base64 凭据加密主密钥（YUJI_MASTER_KEY）。"
   fi
 
   # 6. 可选高德 Web Key
@@ -941,7 +941,7 @@ do_upgrade() {
   fi
 
   local mode
-  mode="$(read_env_value "$INSTALL_DIR/.env" "YUJIAN_DEPLOY_MODE")"
+  mode="$(read_env_value "$INSTALL_DIR/.env" "YUJI_DEPLOY_MODE")"
   if [[ -z "$mode" ]]; then
     if [[ -f "$INSTALL_DIR/docker-compose.caddy.yml" ]]; then
       mode="caddy"
@@ -959,7 +959,7 @@ do_upgrade() {
 
   if [[ "$DRY_RUN" != "1" ]]; then
     local port
-    port="$(read_env_value "$INSTALL_DIR/.env" "YUJIAN_PORT")"
+    port="$(read_env_value "$INSTALL_DIR/.env" "YUJI_PORT")"
     wait_for_health "$mode" "${port:-$DEFAULT_PORT}"
   fi
   log_ok "升级完成！"
@@ -974,23 +974,23 @@ do_backup() {
   local db_user db_name backup_dir backup_file
   db_user="$(read_env_value "$INSTALL_DIR/.env" "POSTGRES_USER")"
   db_name="$(read_env_value "$INSTALL_DIR/.env" "POSTGRES_DB")"
-  db_user="${db_user:-yujian}"
-  db_name="${db_name:-yujian}"
+  db_user="${db_user:-yuji}"
+  db_name="${db_name:-yuji}"
 
   backup_dir="$INSTALL_DIR/backups"
   mkdir -p "$backup_dir"
-  backup_file="$backup_dir/yujian-backup-$(date +%Y%m%d-%H%M%S).dump"
+  backup_file="$backup_dir/yuji-backup-$(date +%Y%m%d-%H%M%S).dump"
 
   if [[ "$DRY_RUN" == "1" ]]; then
-    log_info "[dry-run] 跳过执行：docker exec yujian-postgres pg_dump -U $db_user -Fc $db_name > $backup_file"
+    log_info "[dry-run] 跳过执行：docker exec yuji-postgres pg_dump -U $db_user -Fc $db_name > $backup_file"
     return 0
   fi
 
   log_info "正在热备份 PostgreSQL 16 数据库至 $backup_file ..."
-  "${DOCKER_PREFIX[@]}" exec yujian-postgres pg_dump -U "$db_user" -Fc "$db_name" >"$backup_file"
+  "${DOCKER_PREFIX[@]}" exec yuji-postgres pg_dump -U "$db_user" -Fc "$db_name" >"$backup_file"
   chmod 600 "$backup_file"
   log_ok "数据库备份完成：$backup_file"
-  log_warn "请将此备份文件与 $INSTALL_DIR/.env 中的 YUJIAN_MASTER_KEY 分开异地保存。"
+  log_warn "请将此备份文件与 $INSTALL_DIR/.env 中的 YUJI_MASTER_KEY 分开异地保存。"
 }
 
 do_status() {

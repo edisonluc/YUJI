@@ -1,4 +1,4 @@
-{$YUJIAN_DOMAIN} {
+{$YUJI_DOMAIN} {
     encode zstd gzip
 
     header {
@@ -9,5 +9,5 @@
         -Server
     }
 
-    reverse_proxy yujian:8080
+    reverse_proxy yuji:8080
 }

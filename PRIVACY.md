@@ -1,6 +1,6 @@
 # 隐私政策 / Privacy Policy
 
-- **适用产品 / Product**：驭见（YUJIAN）iOS 客户端及自托管服务端（`com.luchong.yujian`）
+- **适用产品 / Product**：驭迹（YUJI）iOS 客户端及自托管服务端（`com.luchong.yuji`）
 - **生效日期 / Effective Date**：2026-12-02
 - **联系邮箱 / Support Email**：[luchong9908@163.com](mailto:luchong9908@163.com)
 
@@ -8,7 +8,7 @@
 
 ## 一、核心隐私承诺（Core Commitment）
 
-「驭见（YUJIAN）」采用 **100% 个人自托管（Self-Hosted）** 架构。应用开发者不运营任何中心化业务服务器，**不收集、不存储、不传输、不出售**您的任何个人身份信息、车辆状态、行驶轨迹或访问凭据。
+「驭迹（YUJI）」采用 **100% 个人自托管（Self-Hosted）** 架构。应用开发者不运营任何中心化业务服务器，**不收集、不存储、不传输、不出售**您的任何个人身份信息、车辆状态、行驶轨迹或访问凭据。
 
 - **App Store 隐私标签**：`Data Not Collected`（不收集数据），`NSPrivacyTracking = false`。
 - **零第三方追踪 SDK**：iOS 客户端不集成任何第三方广告、统计埋点、崩溃上报或跨应用追踪 SDK，不读取系统剪贴板隐私内容。
@@ -35,13 +35,13 @@
 ## English Version (For App Store Review & International Users)
 
 ### 1. Zero Data Collection (`Data Not Collected`)
-**YUJIAN** (`com.luchong.yujian`) is a **100% user self-hosted** vehicle telemetry dashboard client. The developer operates **no centralized backend servers** and collects, stores, transmits, or shares **zero** personal data, location history, vehicle telemetry, or analytics identifiers.
+**YUJI** (`com.luchong.yuji`) is a **100% user self-hosted** vehicle telemetry dashboard client. The developer operates **no centralized backend servers** and collects, stores, transmits, or shares **zero** personal data, location history, vehicle telemetry, or analytics identifiers.
 
 - **No Third-Party SDKs**: The iOS app embeds zero third-party advertising, analytics, crash-reporting, or tracking SDKs (`NSPrivacyTracking = false`).
 - **Offline Demo Mode**: Upon accepting this policy, the app launches directly into an offline, on-device demo mode without making any network requests.
 
 ### 2. Data Storage & Optional Read-Only AI Summaries
-- **Self-Hosted Storage**: When you pair the iOS app with your own self-hosted `yujian-server` instance (on your home NAS, VPN, or private cloud), the app communicates exclusively with the server URL you configure. All records remain in your own PostgreSQL database.
+- **Self-Hosted Storage**: When you pair the iOS app with your own self-hosted `yuji-server` instance (on your home NAS, VPN, or private cloud), the app communicates exclusively with the server URL you configure. All records remain in your own PostgreSQL database.
 - **Controlled Read-Only AI Summaries**: The iOS app never communicates directly with any third-party AI service. Only if you explicitly enable read-only AI summaries on your own self-hosted server web console will your private server send the associated **vehicle identifier and anonymized statistical metrics** (stripping real place names, license plates, and passwords) to your bound upstream vehicle AI endpoint to generate brief efficiency notes. You can disable this feature and purge cached summaries at any time on your server.
 - **Local Credentials & Cache Erasure**: Your Personal Access Token (PAT) is stored locally in the iOS Keychain, and UI preferences are stored in `UserDefaults` (`CA92.1`). You can disconnect and wipe all local credentials and caches at any time under **Me → Legal → Data & Compliance**.
 

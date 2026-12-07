@@ -1,6 +1,6 @@
 # 出站网络白名单与零遥测审计指南
 
-「驭见（YUJIAN）」服务端设计遵循 **零开发者回传、零遥测、零第三方分析** 原则。用户可通过宿主机防火墙或抓包工具独立审计 `yujian-server` 容器的全部出站连接。
+「驭迹（YUJI）」服务端设计遵循 **零开发者回传、零遥测、零第三方分析** 原则。用户可通过宿主机防火墙或抓包工具独立审计 `yuji-server` 容器的全部出站连接。
 
 ## 容器出站连接清单
 
@@ -21,5 +21,5 @@
 
 ```bash
 # 查看容器网络出站连接
-docker exec yujian-server cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true
+docker exec yuji-server cat /proc/net/tcp /proc/net/tcp6 2>/dev/null || true
 ```
