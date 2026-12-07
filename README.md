@@ -67,6 +67,9 @@ docker compose -f docker-compose.yml -f docker-compose.caddy.yml up -d
 - [deploy/.env.example](./deploy/.env.example) — 环境变量配置样例
 - [docs/nas-deployment.md](./docs/nas-deployment.md) — 飞牛 fnOS / 群晖 / 极空间 / 威联通 + Tailscale 零成本教程
 - [docs/outbound-allowlist.md](./docs/outbound-allowlist.md) — 容器出站网络白名单与零遥测审计指南
+- [PRIVACY.md](./PRIVACY.md) — 隐私政策（iOS 客户端与自托管服务端）
+- [SUPPORT.md](./SUPPORT.md) — 技术支持与配对排障指南
+- [TERMS.md](./TERMS.md) — 用户服务协议与免责声明
 - [SECURITY.md](./SECURITY.md) — 安全模型、漏洞反馈与数据备份建议
 - [PROPRIETARY-IMAGE-LICENSE.md](./PROPRIETARY-IMAGE-LICENSE.md) — 镜像专有个人非商用许可协议
 
